@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SolarChain — Demo (no wallet needed)</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">☀</span>
+    <div>
+      <h1>SolarChain</h1>
+      <p>Peer-to-peer solar energy trading on Ethereum</p>
+    </div>
+  </div>
+
+  <div class="wallet-box">
+    <span id="netBadge" class="badge badge-off">Connecting…</span>
+    <select id="whoSelect" class="who">
+      <option value="0">Acting as: Seller</option>
+      <option value="1">Acting as: Buyer</option>
+    </select>
+  </div>
+</header>
+
+<section id="userCard" class="card">
+  <div class="user-row">
+    <div>
+      <p class="label">Signed in as</p>
+      <p id="userAddr" class="mono">—</p>
+    </div>
+    <div>
+      <p class="label">Name</p>
+      <p id="userName">—</p>
+    </div>
+    <div>
+      <p class="label">Balance</p>
+      <p id="userBalance">—</p>
+    </div>
+    <div>
+      <p class="label">Units sold</p>
+      <p id="userSold">0 kWh</p>
+    </div>
+    <div>
+      <p class="label">Units bought</p>
+      <p id="userBought">0 kWh</p>
+    </div>
+  </div>
+
+  <div id="registerBox" class="register-box hidden">
+    <p class="hint">This account is not registered yet. Register once to start trading.</p>
+    <div class="row">
+      <input id="regName" type="text" placeholder="Name" />
+      <input id="regLocation" type="text" placeholder="Area (e.g. Sector F-8)" />
+      <button id="registerBtn" class="btn btn-primary">Register</button>
+    </div>
+  </div>
+</section>
+
+<section class="stats">
+  <div class="stat card"><p class="stat-value" id="statOffers">0</p><p class="stat-label">Offers created</p></div>
+  <div class="stat card"><p class="stat-value" id="statTrades">0</p><p class="stat-label">Trades completed</p></div>
+  <div class="stat card"><p class="stat-value" id="statEnergy">0</p><p class="stat-label">kWh traded</p></div>
+  <div class="stat card"><p class="stat-value" id="statValue">0</p><p class="stat-label">ETH exchanged</p></div>
+</section>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="market">Marketplace</button>
+  <button class="tab" data-tab="sell">Sell energy</button>
+  <button class="tab" data-tab="history">My trades</button>
+</nav>
+
+<section id="market" class="tab-panel">
+  <div class="panel-head">
+    <h2>Energy on sale</h2>
+    <button id="refreshBtn" class="btn btn-ghost">Refresh</button>
+  </div>
+  <div id="offerList" class="offer-grid"><p class="empty">Loading…</p></div>
+</section>
+
+<section id="sell" class="tab-panel hidden">
+  <h2>List your extra units</h2>
+  <div class="form card">
+    <div class="field">
+      <label for="sellUnits">Units to sell (kWh)</label>
+      <input id="sellUnits" type="number" min="1" step="1" placeholder="e.g. 30" />
+    </div>
+    <div class="field">
+      <label for="sellPrice">Price per kWh (ETH)</label>
+      <input id="sellPrice" type="number" min="0" step="0.0001" placeholder="e.g. 0.001" />
+    </div>
+    <div class="field">
+      <p class="label">Total if all units sell</p>
+      <p id="sellTotal" class="total">0 ETH</p>
+    </div>
+    <button id="createOfferBtn" class="btn btn-primary btn-wide">Create offer</button>
+  </div>
+</section>
+
+<section id="history" class="tab-panel hidden">
+  <h2>My trade history</h2>
+  <div class="table-wrap card">
+    <table>
+      <thead><tr><th>#</th><th>Role</th><th>Counterparty</th><th>Units</th><th>Total</th><th>Date</th></tr></thead>
+      <tbody id="historyBody"><tr><td colspan="6" class="empty">No trades yet.</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+
+<footer class="foot">
+  <p>Semester project — Blockchain based peer-to-peer solar energy trading · Dua Siddiqui &amp; Abdul Ahad</p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+<script src="contract-config.js"></script>
+<script>
+/* ------------------------------------------------------------------
+   Demo page: talks to Ganache directly, no browser wallet needed.
+
+   The two keys below are the standard public test keys that come with
+   the mnemonic "test test test test test test test test test test test junk".
+   They only exist on a local test chain and hold no real money.
+------------------------------------------------------------------- */
+
+const RPC_URL = "http://127.0.0.1:7545";
+
+const PEOPLE = [
+  { label: "Seller", key: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" },
+  { label: "Buyer",  key: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" },
+];
+
+const $ = (id) => document.getElementById(id);
+const state = { provider: null, signer: null, contract: null, account: null, who: 0 };
+
+function toast(message, kind = "") {
+  const box = $("toast");
+  box.textContent = message;
+  box.className = "toast " + kind;
+  clearTimeout(box._timer);
+  box._timer = setTimeout(() => box.classList.add("hidden"), 4500);
+}
+
+const shortAddr = (a) => (a ? a.slice(0, 6) + "..." + a.slice(-4) : "—");
+const eth = (wei) => Number(ethers.formatEther(wei)).toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+const dateOf = (t) => new Date(Number(t) * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const clean = (e) => String(e?.reason || e?.shortMessage || e?.message || e).replace("execution reverted: ", "");
+
+async function connect() {
+  if (typeof ethers === "undefined") {
+    toast("The ethers library did not load. Check your internet connection.", "bad");
+    return false;
+  }
+  if (!CONTRACT_ADDRESS) {
+    toast("No contract address. Run: npm.cmd run deploy", "bad");
+    $("netBadge").textContent = "No contract";
+    return false;
+  }
+
+  try {
+    state.provider = new ethers.JsonRpcProvider(RPC_URL);
+    const net = await state.provider.getNetwork();
+    state.signer = new ethers.Wallet(PEOPLE[state.who].key, state.provider);
+    state.account = state.signer.address;
+    state.contract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, state.signer);
+
+    const code = await state.provider.getCode(CONTRACT_ADDRESS);
+    if (code === "0x") {
+      $("netBadge").textContent = "Contract not found";
+      $("netBadge").className = "badge badge-off";
+      toast("No contract at that address. Run npm.cmd run deploy again.", "bad");
+      return false;
+    }
+
+    $("netBadge").textContent = "Ganache · chain " + net.chainId;
+    $("netBadge").className = "badge badge-on";
+    return true;
+  } catch (err) {
+    $("netBadge").textContent = "Ganache not running";
+    $("netBadge").className = "badge badge-off";
+    toast("Cannot reach Ganache. Is Terminal 1 running?", "bad");
+    return false;
+  }
+}
+
+async function loadUser() {
+  const p = await state.contract.prosumers(state.account);
+  const balance = await state.provider.getBalance(state.account);
+  $("userAddr").textContent = shortAddr(state.account);
+  $("userName").textContent = p.registered ? p.name : "Not registered";
+  $("userBalance").textContent = eth(balance) + " ETH";
+  $("userSold").textContent = p.unitsSold.toString() + " kWh";
+  $("userBought").textContent = p.unitsBought.toString() + " kWh";
+  $("registerBox").classList.toggle("hidden", p.registered);
+}
+
+async function loadStats() {
+  const [offers, trades, energy, value] = await state.contract.getStats();
+  $("statOffers").textContent = offers.toString();
+  $("statTrades").textContent = trades.toString();
+  $("statEnergy").textContent = energy.toString();
+  $("statValue").textContent = eth(value);
+}
+
+async function loadOffers() {
+  const list = $("offerList");
+  const offers = await state.contract.getActiveOffers();
+
+  if (!offers.length) {
+    list.innerHTML = '<p class="empty">No energy on sale right now. Go to Sell energy to add some.</p>';
+    return;
+  }
+
+  list.innerHTML = offers
+    .map((o) => {
+      const mine = o.seller.toLowerCase() === state.account.toLowerCase();
+      return `
+      <article class="offer ${mine ? "own" : ""}">
+        <div class="offer-top">
+          <p class="offer-units">${o.unitsAvailable.toString()} <span>kWh</span></p>
+          <p class="offer-id">${mine ? '<span class="own-tag">Your offer</span>' : "Offer #" + o.id}</p>
+        </div>
+        <div class="offer-meta">
+          <p>Price: <b>${eth(o.pricePerUnit)} ETH</b> / kWh</p>
+          <p>Full lot: <b>${eth(BigInt(o.unitsAvailable) * BigInt(o.pricePerUnit))} ETH</b></p>
+          <p>Seller: <b>${shortAddr(o.seller)}</b></p>
+        </div>
+        ${
+          mine
+            ? `<button class="btn btn-ghost btn-wide" data-cancel="${o.id}">Cancel offer</button>`
+            : `<div class="offer-buy">
+                 <input type="number" min="1" max="${o.unitsAvailable}" value="1" id="buy-${o.id}" />
+                 <button class="btn btn-primary" data-buy="${o.id}" data-price="${o.pricePerUnit}">Buy</button>
+               </div>`
+        }
+      </article>`;
+    })
+    .join("");
+}
+
+async function loadHistory() {
+  const body = $("historyBody");
+  const trades = await state.contract.getMyTrades(state.account);
+
+  if (!trades.length) {
+    body.innerHTML = '<tr><td colspan="6" class="empty">No trades yet.</td></tr>';
+    return;
+  }
+
+  body.innerHTML = [...trades]
+    .reverse()
+    .map((t) => {
+      const sold = t.seller.toLowerCase() === state.account.toLowerCase();
+      return `<tr>
+        <td>${t.id.toString()}</td>
+        <td class="${sold ? "role-sell" : "role-buy"}">${sold ? "Sold" : "Bought"}</td>
+        <td class="mono">${shortAddr(sold ? t.buyer : t.seller)}</td>
+        <td>${t.units.toString()} kWh</td>
+        <td>${eth(t.totalPrice)} ETH</td>
+        <td>${dateOf(t.timestamp)}</td>
+      </tr>`;
+    })
+    .join("");
+}
+
+async function refreshAll() {
+  if (!state.contract) return;
+  try {
+    await loadUser();
+    await loadStats();
+    await loadOffers();
+    await loadHistory();
+  } catch (err) {
+    toast(clean(err), "bad");
+  }
+}
+
+async function register() {
+  const name = $("regName").value.trim();
+  if (!name) return toast("Type a name first.", "bad");
+  try {
+    toast("Sending transaction…");
+    const tx = await state.contract.registerProsumer(name, $("regLocation").value.trim());
+    await tx.wait();
+    toast("Registered as " + name + ".", "ok");
+    await refreshAll();
+  } catch (err) {
+    toast(clean(err), "bad");
+  }
+}
+
+async function createOffer() {
+  const units = parseInt($("sellUnits").value, 10);
+  const price = $("sellPrice").value;
+  if (!units || units < 1) return toast("Enter how many units to sell.", "bad");
+  if (!price || Number(price) <= 0) return toast("Enter a price per kWh.", "bad");
+
+  try {
+    toast("Sending transaction…");
+    const tx = await state.contract.createOffer(units, ethers.parseEther(price));
+    await tx.wait();
+    toast(units + " kWh listed on the marketplace.", "ok");
+    $("sellUnits").value = "";
+    $("sellPrice").value = "";
+    updateSellTotal();
+    await refreshAll();
+    switchTab("market");
+  } catch (err) {
+    toast(clean(err), "bad");
+  }
+}
+
+async function buyEnergy(offerId, pricePerUnit) {
+  const units = parseInt($("buy-" + offerId).value, 10);
+  if (!units || units < 1) return toast("Enter how many units you want.", "bad");
+
+  try {
+    const total = BigInt(units) * BigInt(pricePerUnit);
+    toast("Sending payment…");
+    const tx = await state.contract.buyEnergy(offerId, units, { value: total });
+    await tx.wait();
+    toast("Bought " + units + " kWh for " + eth(total) + " ETH.", "ok");
+    await refreshAll();
+  } catch (err) {
+    toast(clean(err), "bad");
+  }
+}
+
+async function cancelOffer(offerId) {
+  try {
+    const tx = await state.contract.cancelOffer(offerId);
+    await tx.wait();
+    toast("Offer cancelled.", "ok");
+    await refreshAll();
+  } catch (err) {
+    toast(clean(err), "bad");
+  }
+}
+
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.id !== name));
+}
+
+function updateSellTotal() {
+  const units = parseFloat($("sellUnits").value) || 0;
+  const price = parseFloat($("sellPrice").value) || 0;
+  $("sellTotal").textContent = (units * price).toFixed(4).replace(/0+$/, "").replace(/\.$/, "") + " ETH";
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  updateSellTotal();
+
+  $("whoSelect").addEventListener("change", async (e) => {
+    state.who = Number(e.target.value);
+    if (await connect()) {
+      await refreshAll();
+      toast("Now acting as the " + PEOPLE[state.who].label.toLowerCase() + ".");
+    }
+  });
+
+  $("registerBtn").addEventListener("click", register);
+  $("createOfferBtn").addEventListener("click", createOffer);
+  $("refreshBtn").addEventListener("click", refreshAll);
+  $("sellUnits").addEventListener("input", updateSellTotal);
+  $("sellPrice").addEventListener("input", updateSellTotal);
+
+  document.querySelectorAll(".tab").forEach((tab) => {
+    tab.addEventListener("click", () => switchTab(tab.dataset.tab));
+  });
+
+  $("offerList").addEventListener("click", (e) => {
+    const buy = e.target.closest("[data-buy]");
+    if (buy) return buyEnergy(buy.dataset.buy, buy.dataset.price);
+    const cancel = e.target.closest("[data-cancel]");
+    if (cancel) return cancelOffer(cancel.dataset.cancel);
+  });
+
+  if (await connect()) await refreshAll();
+});
+</script>
+
+<style>
+.who {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+</style>
+</body>
+</html>

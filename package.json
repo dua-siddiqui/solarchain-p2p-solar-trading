@@ -1,0 +1,18 @@
+{
+  "name": "solarchain-p2p-solar-trading",
+  "version": "1.0.0",
+  "description": "Blockchain based peer-to-peer solar energy trading - university semester project",
+  "scripts": {
+    "compile": "node compile.js",
+    "deploy": "node deploy.js",
+    "test": "node test/flow-test.js",
+    "chain": "ganache --port 7545 --chain.chainId 1337",
+    "serve": "npx --yes serve frontend -l 8000"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "ethers": "6.13.4",
+    "ganache": "^7.9.2",
+    "solc": "0.8.26"
+  }
+}

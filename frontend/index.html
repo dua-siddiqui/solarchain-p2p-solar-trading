@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SolarChain — P2P Solar Energy Trading</title>
+<meta name="claude:search" content="SolarChain is a peer-to-peer solar energy trading DApp for Ethereum. People with solar panels list spare electricity units (kWh) at a price, and neighbours buy them directly with a MetaMask wallet, with every trade recorded by a smart contract. The page has a marketplace of energy offers, a sell form, a trade history table and simple stats, in a dark solar-themed layout. A demo mode shows sample offers without any wallet. University blockchain semester project." />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">☀</span>
+    <div>
+      <h1>SolarChain</h1>
+      <p>Peer-to-peer solar energy trading on Ethereum</p>
+    </div>
+  </div>
+
+  <div class="wallet-box">
+    <span id="netBadge" class="badge badge-off">Not connected</span>
+    <button id="connectBtn" class="btn btn-primary">Connect Wallet</button>
+    <button id="demoBtn" class="btn btn-ghost" title="Look at the interface without a wallet">Demo mode</button>
+  </div>
+</header>
+
+<!-- contract address setup -->
+<section class="setup card">
+  <label for="addrInput">Deployed contract address</label>
+  <div class="row">
+    <input id="addrInput" type="text" placeholder="0x..." spellcheck="false" />
+    <button id="saveAddrBtn" class="btn btn-dark">Save</button>
+  </div>
+  <p class="hint">Deploy <code>P2PSolarTrading.sol</code> in Remix, copy the address here, then press Save.</p>
+</section>
+
+<!-- user status -->
+<section id="userCard" class="card hidden">
+  <div class="user-row">
+    <div>
+      <p class="label">Signed in as</p>
+      <p id="userAddr" class="mono">—</p>
+    </div>
+    <div>
+      <p class="label">Name</p>
+      <p id="userName">—</p>
+    </div>
+    <div>
+      <p class="label">Units sold</p>
+      <p id="userSold">0 kWh</p>
+    </div>
+    <div>
+      <p class="label">Units bought</p>
+      <p id="userBought">0 kWh</p>
+    </div>
+  </div>
+
+  <div id="registerBox" class="register-box hidden">
+    <p class="hint">You are not registered yet. Register once to start trading.</p>
+    <div class="row">
+      <input id="regName" type="text" placeholder="Your name" />
+      <input id="regLocation" type="text" placeholder="Area / grid (e.g. Sector F-8)" />
+      <button id="registerBtn" class="btn btn-primary">Register</button>
+    </div>
+  </div>
+</section>
+
+<!-- stats -->
+<section class="stats">
+  <div class="stat card">
+    <p class="stat-value" id="statOffers">0</p>
+    <p class="stat-label">Offers created</p>
+  </div>
+  <div class="stat card">
+    <p class="stat-value" id="statTrades">0</p>
+    <p class="stat-label">Trades completed</p>
+  </div>
+  <div class="stat card">
+    <p class="stat-value" id="statEnergy">0</p>
+    <p class="stat-label">kWh traded</p>
+  </div>
+  <div class="stat card">
+    <p class="stat-value" id="statValue">0</p>
+    <p class="stat-label">ETH exchanged</p>
+  </div>
+</section>
+
+<!-- tabs -->
+<nav class="tabs">
+  <button class="tab active" data-tab="market">Marketplace</button>
+  <button class="tab" data-tab="sell">Sell energy</button>
+  <button class="tab" data-tab="history">My trades</button>
+</nav>
+
+<!-- marketplace -->
+<section id="market" class="tab-panel">
+  <div class="panel-head">
+    <h2>Energy on sale</h2>
+    <button id="refreshBtn" class="btn btn-ghost">Refresh</button>
+  </div>
+  <div id="offerList" class="offer-grid">
+    <p class="empty">Connect your wallet or press Demo mode to see offers.</p>
+  </div>
+</section>
+
+<!-- sell -->
+<section id="sell" class="tab-panel hidden">
+  <h2>List your extra units</h2>
+  <div class="form card">
+    <div class="field">
+      <label for="sellUnits">Units to sell (kWh)</label>
+      <input id="sellUnits" type="number" min="1" step="1" placeholder="e.g. 25" />
+    </div>
+    <div class="field">
+      <label for="sellPrice">Price per kWh (ETH)</label>
+      <input id="sellPrice" type="number" min="0" step="0.0001" placeholder="e.g. 0.001" />
+    </div>
+    <div class="field">
+      <p class="label">Total if all units sell</p>
+      <p id="sellTotal" class="total">0 ETH</p>
+    </div>
+    <button id="createOfferBtn" class="btn btn-primary btn-wide">Create offer</button>
+  </div>
+</section>
+
+<!-- history -->
+<section id="history" class="tab-panel hidden">
+  <h2>My trade history</h2>
+  <div class="table-wrap card">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th><th>Role</th><th>Counterparty</th><th>Units</th><th>Total</th><th>Date</th>
+        </tr>
+      </thead>
+      <tbody id="historyBody">
+        <tr><td colspan="6" class="empty">No trades yet.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+
+<footer class="foot">
+  <p>Semester project — Blockchain based peer-to-peer solar energy trading · Dua Siddiqui &amp; Abdul Ahad</p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+<script src="contract-config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
